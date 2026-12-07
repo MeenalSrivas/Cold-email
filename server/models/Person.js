@@ -12,6 +12,15 @@ const sourceSchema = new mongoose.Schema(
             enum: ["high", "medium", "low"],
             default: "medium",
         },
+        discoverySource: {
+            type: String,
+            default: null,
+        },
+
+        discoveredAt: {
+            type: Date,
+            default: null,
+        },
     },
     { _id: false }
 );
@@ -57,7 +66,22 @@ const emailAttemptSchema = new mongoose.Schema(
 );
 
 const personSchema = new mongoose.Schema(
+
     {
+        ycUserId: {
+            type: String,
+            default: null,
+        },
+
+        founderUrl: {
+            type: String,
+            default: null,
+        },
+
+        twitterUrl: {
+            type: String,
+            default: null,
+        },
         // Person's basic information
         name: {
             type: String,
@@ -159,6 +183,10 @@ const personSchema = new mongoose.Schema(
 );
 
 // Indexes for faster queries
+personSchema.index(
+    { ycUserId: 1 },
+    { unique: true, sparse: true }
+);
 personSchema.index({ startupId: 1 });
 personSchema.index({ currentRole: 1 });
 personSchema.index({ linkedinUrl: 1 }, { sparse: true });
