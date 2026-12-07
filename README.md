@@ -1,3 +1,5 @@
+<img width="1877" height="866" alt="image" src="https://github.com/user-attachments/assets/338bba1f-e5df-486a-811b-31c9aaa78809" />
+
 # Coldmail
 
 **Discover relevant startups. Find the right people. Start meaningful conversations.**
