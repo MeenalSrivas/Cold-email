@@ -1,7 +1,14 @@
+
+import "dotenv/config";
 import express from "express";
 import cors from "cors";
-
+import connectDB from "./config/db.js";
 import resumeRoutes from "./routes/resumeRoutes.js";
+import profileRoutes from "./routes/profileRoutes.js";
+
+import dns from "node:dns";
+
+dns.setServers(["8.8.8.8", "8.8.4.4"]);
 
 const app = express();
 
@@ -13,15 +20,13 @@ app.use(
 
 app.use(express.json());
 
-// Health check
 app.get("/", (req, res) => {
     res.send("Proofr API is running!");
 });
 
-// Resume routes
 app.use("/api/resume", resumeRoutes);
+app.use("/api/profiles", profileRoutes);
 
-// Central error handler
 app.use((err, req, res, next) => {
     console.error(err.message);
 
@@ -33,6 +38,12 @@ app.use((err, req, res, next) => {
 
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
-});
+const startServer = async () => {
+    await connectDB();
+
+    app.listen(PORT, () => {
+        console.log(`Server running on port ${PORT}`);
+    });
+};
+
+startServer();

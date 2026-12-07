@@ -1,13 +1,26 @@
 
 import { useState } from "react";
 import "./App.css";
+import AuthModal from "./components/AuthModal";
 
 function App() {
   const [currentStep, setCurrentStep] = useState(1);
   const [resume, setResume] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [errors, setErrors] = useState({});
   const [showErrors, setShowErrors] = useState(false);
+
+  // AUTHENTICATION STATES
+  const [isAuthenticated, setIsAuthenticated] = useState(
+    Boolean(localStorage.getItem("token"))
+  );
+
+  const [showAuthModal, setShowAuthModal] = useState(
+    () => !localStorage.getItem("token")
+  );
+
+  const [authMode, setAuthMode] = useState("signup");
 
   const [formData, setFormData] = useState({
     // Professional background
@@ -27,6 +40,14 @@ function App() {
     startupStages: "",
     preferredLocations: "",
   });
+
+  // Called after successful signup/login
+  function handleAuthenticated(user) {
+    setIsAuthenticated(true);
+    setShowAuthModal(false);
+
+    console.log("Authenticated user:", user);
+  }
 
   // Validate professional background fields
   const validateProfessionalBackground = () => {
@@ -53,6 +74,8 @@ function App() {
 
     return Object.keys(newErrors).length === 0;
   };
+
+  // Validate career preferences
   const validateCareerPreferences = () => {
     const requiredFields = [
       "interestedRoles",
@@ -157,7 +180,6 @@ ${project.description.join(" ")}`;
             .join("\n\n") || "",
       }));
 
-      // Clear previous errors after resume parsing
       setErrors({});
       setShowErrors(false);
 
@@ -174,6 +196,13 @@ ${project.description.join(" ")}`;
   const handleContinue = (event) => {
     event.preventDefault();
 
+    // Authentication check
+    if (!isAuthenticated) {
+      setAuthMode("signup");
+      setShowAuthModal(true);
+      return;
+    }
+
     const isValid = validateProfessionalBackground();
 
     if (!isValid) return;
@@ -189,37 +218,96 @@ ${project.description.join(" ")}`;
   }
 
   // Submit onboarding details
-  function handleSubmit(event) {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+
+    // Authentication check
+    if (!isAuthenticated) {
+      setAuthMode("signup");
+      setShowAuthModal(true);
+      return;
+    }
+
+    // Validate career preferences
     const isValid = validateCareerPreferences();
 
     if (!isValid) return;
 
-    const professionalBackground = {
-      university: formData.university,
-      degree: formData.degree,
-      previousCompanies: formData.previousCompanies,
-      currentCompany: formData.currentCompany,
-      currentRole: formData.currentRole,
-      experience: formData.experience,
-      technicalSkills: formData.technicalSkills,
-      projects: formData.projects,
+    // Convert comma-separated strings into arrays
+    const toArray = (value) => {
+      return value
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean);
     };
 
-    const careerPreferences = {
-      interestedRoles: formData.interestedRoles,
-      preferredTechStack: formData.preferredTechStack,
-      industries: formData.industries,
-      startupStages: formData.startupStages,
-      preferredLocations: formData.preferredLocations,
+    // Prepare data according to MongoDB schema
+    const profileData = {
+      professionalBackground: {
+        education: [
+          formData.university,
+          formData.degree,
+        ].filter(Boolean),
+
+        previousCompanies: toArray(formData.previousCompanies),
+
+        currentCompany: formData.currentCompany,
+        currentRole: formData.currentRole,
+        workExperience: formData.experience,
+
+        technicalSkills: toArray(formData.technicalSkills),
+
+        projects: formData.projects
+          .split(/\n\s*\n/)
+          .map((project) => project.trim())
+          .filter(Boolean),
+      },
+
+      careerPreferences: {
+        interestedRoles: toArray(formData.interestedRoles),
+        preferredTechStack: toArray(formData.preferredTechStack),
+        industries: toArray(formData.industries),
+        startupStages: toArray(formData.startupStages),
+        preferredLocations: toArray(formData.preferredLocations),
+      },
     };
 
-    console.log("Professional Background:", professionalBackground);
-    console.log("Career Preferences:", careerPreferences);
-    console.log("Selected Resume:", resume);
+    try {
+      setIsSaving(true);
 
-    alert("Your onboarding details are ready!");
-  }
+      const response = await fetch(
+        "http://localhost:5000/api/profiles",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+
+            // Send JWT token to backend
+            Authorization: `Bearer ${localStorage.getItem("token")}`,
+          },
+          body: JSON.stringify(profileData),
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Failed to save profile.");
+      }
+
+      console.log("Saved profile:", data.profile);
+
+      alert("Your profile has been saved successfully!");
+
+    } catch (error) {
+      console.error("Profile submission error:", error);
+
+      alert(error.message || "Something went wrong.");
+
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   // Reusable required-field error display
   const renderError = (field) => {
@@ -237,9 +325,17 @@ ${project.description.join(" ")}`;
 
         <div className="nav-right">
           <span>Already have an account?</span>
-          <a href="#" className="login-link">
+
+          <button
+            type="button"
+            className="login-link"
+            onClick={() => {
+              setAuthMode("login");
+              setShowAuthModal(true);
+            }}
+          >
             Log in
-          </a>
+          </button>
         </div>
       </header>
 
@@ -603,12 +699,15 @@ ${project.description.join(" ")}`;
               </div>
 
               <form onSubmit={handleSubmit} noValidate>
-                {/* ROLE PREFERENCES */}
+                {/* GENERAL VALIDATION MESSAGE */}
+
                 {showErrors && Object.keys(errors).length > 0 && (
                   <div className="form-error-banner">
                     Please fill in all required fields before continuing.
                   </div>
                 )}
+
+                {/* ROLE PREFERENCES */}
 
                 <div className="form-divider">
                   <span>ROLE PREFERENCES</span>
@@ -655,12 +754,13 @@ ${project.description.join(" ")}`;
                 {/* STARTUP PREFERENCES */}
 
                 <div className="form-divider">
-                  <span>STARTUP PREFERENCES </span>
+                  <span>STARTUP PREFERENCES</span>
                 </div>
 
                 <div className="form-field">
                   <label htmlFor="industries">
-                    Industries you're interested in <span className="required-star">*</span>
+                    Industries you're interested in{" "}
+                    <span className="required-star">*</span>
                   </label>
 
                   <textarea
@@ -679,7 +779,8 @@ ${project.description.join(" ")}`;
 
                 <div className="form-field">
                   <label htmlFor="startupStages">
-                    Preferred startup stages <span className="required-star">*</span>
+                    Preferred startup stages{" "}
+                    <span className="required-star">*</span>
                   </label>
 
                   <input
@@ -693,7 +794,8 @@ ${project.description.join(" ")}`;
 
                 <div className="form-field">
                   <label htmlFor="preferredLocations">
-                    Preferred locations <span className="required-star">*</span>
+                    Preferred locations{" "}
+                    <span className="required-star">*</span>
                   </label>
 
                   <input
@@ -721,9 +823,15 @@ ${project.description.join(" ")}`;
                     Back
                   </button>
 
-                  <button type="submit" className="continue-button">
-                    Complete onboarding
-                    <span>→</span>
+                  <button
+                    type="submit"
+                    className="continue-button"
+                    disabled={isSaving}
+                  >
+                    {isSaving
+                      ? "Saving your profile..."
+                      : "Complete onboarding"}
+                    {!isSaving && <span>→</span>}
                   </button>
                 </div>
 
@@ -735,6 +843,16 @@ ${project.description.join(" ")}`;
           )}
         </section>
       </main>
+
+      {/* AUTHENTICATION MODAL */}
+
+      {showAuthModal && (
+        <AuthModal
+          initialMode={authMode}
+          onClose={() => setShowAuthModal(false)}
+          onAuthenticated={handleAuthenticated}
+        />
+      )}
     </div>
   );
 }
